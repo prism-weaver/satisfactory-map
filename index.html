@@ -1,1 +1,283 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#17191d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Satisfactory Map">
+<link rel="manifest" href="manifest.webmanifest">
+  <title>Satisfactory Map Companion — V1</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <style>
+    :root{--bg:#17191d;--panel:#20242a;--panel2:#292e36;--text:#f3f5f7;--muted:#aab1ba;--accent:#f39a24;--line:#3a414b}
+    *{box-sizing:border-box} html,body{height:100%;margin:0;font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--text)}
+    #app{height:100%;display:flex;overflow:hidden}
+    #sidebar{width:340px;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;z-index:1000}
+    header{padding:16px 16px 12px;border-bottom:1px solid var(--line)}
+    h1{font-size:18px;margin:0 0 4px} .sub{font-size:12px;color:var(--muted)}
+    .toolbar{padding:12px;border-bottom:1px solid var(--line)}
+    input,textarea,select,button{font:inherit}
+    input[type=text],textarea,select{width:100%;background:#15181c;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px}
+    textarea{min-height:150px;resize:vertical}
+    button{border:0;border-radius:8px;padding:9px 11px;background:var(--accent);color:#17191d;font-weight:700;cursor:pointer}
+    button.secondary{background:var(--panel2);color:var(--text);border:1px solid var(--line)}
+    button.danger{background:#9f3434;color:white}
+    .row{display:flex;gap:8px}.row>*{flex:1}
+    #filters{overflow:auto;padding:10px 12px;flex:1}
+    .section-title{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:8px 0}
+    .filter{display:flex;align-items:center;gap:8px;padding:7px 4px;font-size:13px}
+    .filter input{width:auto}
+    .pill{margin-left:auto;color:var(--muted);font-size:11px}
+    #map{flex:1;position:relative}
+    #coords{position:absolute;left:12px;bottom:12px;z-index:500;background:rgba(23,25,29,.9);padding:7px 9px;border:1px solid var(--line);border-radius:7px;font-size:12px}
+    #status{padding:8px 12px;border-top:1px solid var(--line);font-size:11px;color:var(--muted)}
+    .marker-dot{width:22px;height:22px;border-radius:50%;border:3px solid #fff;box-shadow:0 1px 5px #000;display:grid;place-items:center;font-size:12px;background:#e88920}
+    .user-marker{background:#f39a24;border-color:#fff}
+    .node-dot{width:15px;height:15px;border-radius:50%;border:2px solid #fff;box-shadow:0 1px 4px #000}
+    .node-dot.impure{opacity:.65}.node-dot.normal{opacity:.82}.node-dot.pure{opacity:1}
+    .modal-back{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:2000;display:none;align-items:center;justify-content:center;padding:20px}
+    .modal{width:min(520px,100%);background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 20px 60px #000;padding:16px}
+    .modal h2{font-size:17px;margin:0 0 12px}.modal label{display:block;font-size:12px;color:var(--muted);margin:10px 0 5px}
+    .map-hint{position:absolute;top:12px;right:12px;z-index:500;background:rgba(23,25,29,.92);padding:8px 10px;border:1px solid var(--line);border-radius:7px;font-size:12px}
+    .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#20242a;color:#f3f5f7}
+    .leaflet-popup-content{margin:12px}.popup-title{font-weight:800}.popup-muted{color:#aab1ba;font-size:12px}
+    @media(max-width:800px){#sidebar{width:285px}.map-hint{display:none}}
+  </style>
 
+<style>
+  body{overscroll-behavior:none}
+  #app{height:100dvh}
+  #sidebar{width:360px;max-width:92vw;padding-bottom:env(safe-area-inset-bottom)}
+  #map{min-width:0}
+  button,input,select,textarea{min-height:44px}
+  button{touch-action:manipulation}
+  .leaflet-control-zoom a{width:44px!important;height:44px!important;line-height:44px!important;font-size:24px!important}
+  .leaflet-container{touch-action:none}
+  #coords{bottom:calc(12px + env(safe-area-inset-bottom))}
+  #sidebar{padding-top:env(safe-area-inset-top)}
+  .map-hint{top:calc(12px + env(safe-area-inset-top))}
+  @media(max-width:800px){
+    #app{display:block;position:relative}
+    #map{position:absolute;inset:0}
+    #sidebar{
+      position:absolute;left:0;right:0;bottom:0;width:auto;max-width:none;
+      height:auto;max-height:48dvh;z-index:1200;border-right:0;border-top:1px solid var(--line);
+      border-radius:18px 18px 0 0;box-shadow:0 -8px 30px rgba(0,0,0,.35);
+      transition:max-height .2s ease;
+    }
+    #sidebar.collapsed{max-height:68px}
+    #sidebar.collapsed #filters,.collapsed .toolbar{display:none}
+    #sidebar header{cursor:pointer;padding:10px 16px}
+    #sidebar header:before{content:"";display:block;width:42px;height:4px;background:#69717c;border-radius:4px;margin:0 auto 8px}
+    #filters{min-height:0}
+    .toolbar{padding-bottom:10px}
+    h1{font-size:16px}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="sidebar">
+    <header>
+      <h1>Satisfactory Map Companion</h1>
+      <div class="sub">Version 1 • map + resource filters + personal markers</div>
+    </header>
+    <div class="toolbar">
+      <input id="search" type="text" placeholder="Search resources or your markers…">
+      <div class="row" style="margin-top:8px">
+        <button id="allOn">Show all</button>
+        <button id="allOff" class="secondary">Hide all</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button id="addMode" class="secondary">📍 Add marker mode</button>
+        <button id="clearMarkers" class="danger">Clear my markers</button>
+      </div>
+    </div>
+    <div id="filters">
+      <div class="section-title">Resource filters</div>
+      <div id="resourceFilters"></div>
+      <div class="section-title" style="margin-top:16px">Purity</div>
+      <div id="purityFilters"></div>
+      <div class="section-title" style="margin-top:16px">My markers</div>
+      <div id="myMarkers"></div>
+    </div>
+    <div id="status">Loading map data…</div>
+  </aside>
+  <main id="map">
+    <div class="map-hint">Click the map in “Add marker mode” to create a marker.</div>
+    <div id="coords">X: 0 | Y: 0</div>
+  </main>
+</div>
+
+<div class="modal-back" id="modalBack">
+  <div class="modal">
+    <h2 id="modalTitle">New marker</h2>
+    <label>Name</label><input id="markerName" type="text" placeholder="e.g. Main Steel Factory">
+    <label>Category</label>
+    <select id="markerCategory">
+      <option>Factory</option><option>Base</option><option>Resource</option><option>Train</option><option>Power</option><option>Other</option>
+    </select>
+    <label>Notes</label>
+    <textarea id="markerNotes" placeholder="Add plans, production numbers, TODOs, links, etc."></textarea>
+    <div class="row" style="margin-top:12px">
+      <button id="saveMarker">Save marker</button>
+      <button id="cancelMarker" class="secondary">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+if ("serviceWorker" in navigator) window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
+
+const DATA_URL = "https://raw.githubusercontent.com/Tjark-Kuehl/satisfactorymap/main/resources.json";
+const MAP_URL = "https://raw.githubusercontent.com/Tjark-Kuehl/satisfactorymap/main/public/assets/Map-HQ.avif";
+const WORLD = 400000;
+
+let map, data, nodeLayers = {}, visible = {}, purityVisible = {impure:true,normal:true,pure:true};
+let myMarkers = JSON.parse(localStorage.getItem("satisfactory-map-markers-v1") || "[]");
+let addMode = false, editingId = null;
+
+function escapeHtml(s){return String(s??"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[m]));}
+function saveLocal(){localStorage.setItem("satisfactory-map-markers-v1",JSON.stringify(myMarkers));}
+
+function iconForColor(color, cls="node-dot"){
+  return L.divIcon({className:"",html:`<div class="${cls}" style="background:${color}"></div>`,iconSize:[20,20],iconAnchor:[10,10],popupAnchor:[0,-10]});
+}
+function userIcon(){return L.divIcon({className:"",html:`<div class="marker-dot user-marker">●</div>`,iconSize:[22,22],iconAnchor:[11,11],popupAnchor:[0,-11]});}
+
+function initMap(){
+  const sidebar=document.getElementById("sidebar");
+  document.querySelector("#sidebar header").addEventListener("click",()=> {
+    if (window.innerWidth<=800) sidebar.classList.toggle("collapsed");
+  });
+  map=L.map("map",{crs:L.CRS.Simple,minZoom:-2,maxZoom:3,zoomSnap:.25,zoomDelta:.25,zoomControl:true});
+  const bounds=[[-WORLD,-WORLD],[WORLD,WORLD]];
+  L.imageOverlay(MAP_URL,bounds,{opacity:1,crossOrigin:true}).addTo(map);
+  map.fitBounds(bounds);
+  map.on("mousemove",e=>{
+    document.getElementById("coords").textContent=`X: ${Math.round(e.latlng.lng)} | Y: ${Math.round(e.latlng.lat)}`;
+  });
+  map.on("click",e=>{ if(addMode) openMarkerEditor(null,e.latlng.lng,e.latlng.lat); });
+  renderUserMarkers();
+}
+
+function flattenResources(d){
+  const out=[];
+  for(const cat of (d.options||[])){
+    for(const sub of (cat.options||[])){
+      for(const r of (sub.options||[])){
+        if(!r.markers) continue;
+        out.push({id:r.layerId||r.name,name:r.name,type:r.type,purity:r.purity,color:r.outsideColor||"#ffffff",markers:r.markers});
+      }
+    }
+  }
+  return out;
+}
+function buildFilters(resources){
+  const unique=[...new Map(resources.map(r=>[r.type,r])).values()].sort((a,b)=>a.name.localeCompare(b.name));
+  const rf=document.getElementById("resourceFilters");
+  rf.innerHTML="";
+  for(const r of unique){
+    visible[r.type] = visible[r.type] !== false;
+    const count=resources.filter(x=>x.type===r.type).reduce((n,x)=>n+x.markers.length,0);
+    const el=document.createElement("label"); el.className="filter";
+    el.innerHTML=`<input type="checkbox" ${visible[r.type]?"checked":""}> <span>${escapeHtml(r.name)}</span><span class="pill">${count}</span>`;
+    el.querySelector("input").onchange=e=>{visible[r.type]=e.target.checked;renderNodes(resources);};
+    rf.appendChild(el);
+  }
+  const pf=document.getElementById("purityFilters");
+  pf.innerHTML="";
+  for(const p of ["impure","normal","pure"]){
+    const el=document.createElement("label"); el.className="filter";
+    el.innerHTML=`<input type="checkbox" ${purityVisible[p]?"checked":""}> <span>${p[0].toUpperCase()+p.slice(1)}</span>`;
+    el.querySelector("input").onchange=e=>{purityVisible[p]=e.target.checked;renderNodes(resources);};
+    pf.appendChild(el);
+  }
+}
+function renderNodes(resources){
+  Object.values(nodeLayers).forEach(l=>l.clearLayers());
+  nodeLayers={};
+  for(const r of resources){
+    if(!visible[r.type]) continue;
+    for(const m of r.markers){
+      if(m.purity && !purityVisible[m.purity]) continue;
+      const layer=nodeLayers[r.type] ||= L.layerGroup().addTo(map);
+      const marker=L.marker([-m.y,m.x],{icon:iconForColor(r.color,`node-dot ${m.purity||"normal"}`)});
+      marker.bindPopup(`<div class="popup-title">${escapeHtml(r.name)}</div><div class="popup-muted">${m.purity?`Purity: ${escapeHtml(m.purity)}<br>`:""}X: ${Math.round(m.x)} &nbsp; Y: ${Math.round(m.y)}</div>`);
+      marker.addTo(layer);
+    }
+  }
+  updateStatus();
+}
+function renderUserMarkers(){
+  if(window.userLayer) window.userLayer.clearLayers(); else window.userLayer=L.layerGroup().addTo(map);
+  for(const m of myMarkers){
+    const marker=L.marker([-m.y,m.x],{icon:userIcon()});
+    marker.bindPopup(`<div class="popup-title">${escapeHtml(m.name||"Unnamed marker")}</div><div class="popup-muted">${escapeHtml(m.category||"Other")}<br>X: ${Math.round(m.x)} &nbsp; Y: ${Math.round(m.y)}</div><div style="margin-top:8px;white-space:pre-wrap">${escapeHtml(m.notes||"No notes yet.")}</div><div style="margin-top:10px"><button onclick="openMarkerEditor('${m.id}',${m.x},${m.y})">Edit</button></div>`);
+    marker.addTo(window.userLayer);
+  }
+  renderMarkerList();
+  updateStatus();
+}
+function renderMarkerList(){
+  const q=document.getElementById("search").value.toLowerCase();
+  const box=document.getElementById("myMarkers"); box.innerHTML="";
+  const items=myMarkers.filter(m=>(m.name+" "+m.category+" "+m.notes).toLowerCase().includes(q));
+  if(!items.length){box.innerHTML='<div class="sub">No personal markers yet.</div>';return;}
+  for(const m of items){
+    const b=document.createElement("button"); b.className="secondary"; b.style.cssText="display:block;width:100%;text-align:left;margin:5px 0";
+    b.innerHTML=`📍 ${escapeHtml(m.name||"Unnamed")} <span class="pill">${escapeHtml(m.category||"Other")}</span>`;
+    b.onclick=()=>{map.setView([-m.y,m.x],Math.max(map.getZoom(),0));};
+    box.appendChild(b);
+  }
+}
+function updateStatus(){
+  const nodeCount=Object.values(nodeLayers).reduce((n,l)=>n+l.getLayers().length,0);
+  document.getElementById("status").textContent=`${nodeCount.toLocaleString()} visible resource nodes • ${myMarkers.length} personal markers`;
+}
+function openMarkerEditor(id,x,y){
+  editingId=id;
+  const m=id?myMarkers.find(v=>v.id===id):null;
+  document.getElementById("modalTitle").textContent=m?"Edit marker":"New marker";
+  document.getElementById("markerName").value=m?.name||"";
+  document.getElementById("markerCategory").value=m?.category||"Factory";
+  document.getElementById("markerNotes").value=m?.notes||"";
+  document.getElementById("saveMarker").dataset.x=x; document.getElementById("saveMarker").dataset.y=y;
+  document.getElementById("modalBack").style.display="flex";
+}
+function closeModal(){document.getElementById("modalBack").style.display="none";editingId=null;}
+
+document.getElementById("saveMarker").onclick=()=>{
+  const b=document.getElementById("saveMarker");
+  const item={id:editingId||crypto.randomUUID(),name:document.getElementById("markerName").value.trim()||"Unnamed marker",category:document.getElementById("markerCategory").value,notes:document.getElementById("markerNotes").value,x:+b.dataset.x,y:+b.dataset.y};
+  if(editingId) myMarkers=myMarkers.map(m=>m.id===editingId?item:m); else myMarkers.push(item);
+  saveLocal(); renderUserMarkers(); closeModal();
+};
+document.getElementById("cancelMarker").onclick=closeModal;
+document.getElementById("addMode").onclick=e=>{
+  addMode=!addMode; e.target.textContent=addMode?"📍 Click map to place…":"📍 Add marker mode"; e.target.classList.toggle("secondary",!addMode); document.getElementById("sidebar").classList.add("collapsed");
+};
+document.getElementById("allOn").onclick=()=>{Object.keys(visible).forEach(k=>visible[k]=true); buildFilters(data); renderNodes(data);};
+document.getElementById("allOff").onclick=()=>{Object.keys(visible).forEach(k=>visible[k]=false); buildFilters(data); renderNodes(data);};
+document.getElementById("clearMarkers").onclick=()=>{if(confirm("Delete all personal markers?")){myMarkers=[];saveLocal();renderUserMarkers();}};
+document.getElementById("search").oninput=()=>renderMarkerList();
+
+(async()=>{
+  try{
+    initMap();
+    const res=await fetch(DATA_URL);
+    data=flattenResources(await res.json());
+    buildFilters(data);
+    renderNodes(data);
+    document.getElementById("status").textContent=`${data.reduce((n,r)=>n+r.markers.length,0).toLocaleString()} resource nodes loaded • ${myMarkers.length} personal markers`;
+  }catch(err){
+    console.error(err);
+    document.getElementById("status").textContent="Could not load map data. Check your internet connection.";
+  }
+})();
+</script>
+</body>
+</html>
